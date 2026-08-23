@@ -1,0 +1,51 @@
+# @package _global_
+#
+# Plain LeJEPA recipe: multi-view invariance + SIGReg only, no auxiliary reconstruction and
+# no strong augmentation. A faithful reimplementation of the published recipe on 3D brain
+# MRI; NOT the configuration we submitted.
+#
+# NOTE ON COMPARING THIS TO THE SHIPPED RECIPE: this file also uses a different global batch
+# (batch_size 8 x accumulate 2, versus 4 x 8 in lejepa_resenc_b_v3.yaml), because that is how
+# it was actually run. A head-to-head against v3 is therefore confounded by batch size. The
+# controlled single-variable comparisons in this release are the files in configs/ablations/,
+# which match the shipped recipe in everything except the reconstruction weight.
+#
+# Launch:
+#   asp_pretrain --config-name projects/lejepa/pretrain/lejepa_resenc_b \
+#       task=PT902_FOMO300K_HF hardware.num_devices=4
+
+defaults:
+  - /default_pretrain
+  - /model/resenc_unet_b@model
+  - /hardware/1node8gpus@hardware
+  - _self_
+
+task: PT902_FOMO300K_HF
+root: lejepa
+stem: pretrain
+
+checkpoint_run_id:
+
+training:
+  batch_size: 8
+  accumulate_grad_batches: 2
+  max_samples: 6_000_000
+  mask_ratio: 0.0
+
+transforms:
+  masking: False
+
+model:
+  use_skip_connections: False
+
+lightning:
+  lightning_module: LeJEPASelfSupervisedModule
+  _lightning_module:
+    lamb: 0.05
+    proj_dim: 32
+    feature_dim: 320
+    num_views: 4
+    # strong_augment / freeze_decoder / aux_recon_weight left at their defaults
+    # (False / True / 0.0) -> encoder-only objective, decoder frozen.
+  _trainer:
+    strategy: ddp_find_unused_parameters_true

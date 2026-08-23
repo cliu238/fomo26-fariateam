@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below."
+title: "FOMO26 FariaTeam: LeJEPA pretraining for brain MRI foundation models"
+authors:
+  - family-names: Liu
+    given-names: Chunyi
+    affiliation: Johns Hopkins University
+  - family-names: Liu
+    given-names: Joshua Shun
+    affiliation: Johns Hopkins University
+  - family-names: Faria
+    given-names: Andreia V.
+    affiliation: Johns Hopkins University
+repository-code: "https://github.com/cliu238/fomo26-fariateam"
+license: Apache-2.0
+year: 2026

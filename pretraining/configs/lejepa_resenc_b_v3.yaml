@@ -1,0 +1,64 @@
+# @package _global_
+#
+# The pretraining configuration behind our SHIPPED Methods-track foundation model.
+#
+# LeJEPA (multi-view invariance + SIGReg) on FOMO300K, plus a small auxiliary
+# reconstruction term. Relative to the plain recipe in lejepa_resenc_b.yaml this enables
+# three things:
+#
+#   strong_augment: True      per-view strong augmentation (sub-crop, small 3D rotation,
+#                             gamma, intensity). With weak augmentation the invariance term
+#                             is already near zero at initialisation on 3D brain MRI.
+#   freeze_decoder: False     train the U-Net decoder instead of leaving it random.
+#   aux_recon_weight: 0.1     the term that gives the decoder its gradient. Downstream
+#                             segmentation initialises its decoder from this one, so with a
+#                             purely encoder-side objective that transfer is wasted.
+#
+# freeze_decoder: False and aux_recon_weight > 0 must be set together: a trainable decoder
+# with no gradient path makes distributed training report unused parameters.
+#
+# Launch (4 GPUs, single node):
+#   asp_pretrain --config-name projects/lejepa/pretrain/lejepa_resenc_b_v3 \
+#       task=PT902_FOMO300K_HF \
+#       hardware.num_devices=4 hardware.num_workers=120 \
+#       training.batch_size=4 training.accumulate_grad_batches=8
+
+defaults:
+  - /default_pretrain
+  - /model/resenc_unet_b@model
+  - /hardware/1node8gpus@hardware
+  - _self_
+
+task: PT902_FOMO300K_HF
+root: lejepa
+stem: pretrain_v3
+
+checkpoint_run_id:
+
+training:
+  batch_size: 4
+  accumulate_grad_batches: 8   # global batch = 4 x 8 x num_devices (= 128 on 4 GPUs)
+  max_samples: 6_000_000
+  mask_ratio: 0.0              # no masking: this objective is not masked reconstruction
+
+transforms:
+  masking: False               # disables the masking GPU transform entirely
+
+model:
+  use_skip_connections: False  # clean encoder bottleneck, as in the challenge baseline
+
+lightning:
+  lightning_module: LeJEPASelfSupervisedModule
+  _lightning_module:
+    lamb: 0.05                 # weight of the SIGReg term
+    proj_dim: 32               # projector output width; downstream uses the 320-d encoder
+                               # features, never this space
+    feature_dim: 320           # resenc_unet_b bottleneck width
+    num_views: 4               # V augmented views per sample
+    strong_augment: True
+    freeze_decoder: False
+    aux_recon_weight: 0.1
+  _trainer:
+    # The LeJEPA terms use an encoder-only forward. The reconstruction term does reach the
+    # decoder, but other unused heads may remain, so this stays on as a cheap safety net.
+    strategy: ddp_find_unused_parameters_true

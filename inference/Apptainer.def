@@ -1,0 +1,114 @@
+Bootstrap: docker
+From: pytorch/pytorch@sha256:77f17f843507062875ce8be2a6f76aa6aa3df7f9ef1e31d9d7432f4b0f563dee
+
+# =============================================================================
+# FOMO26 Methods Track — SHARED BASE image (torch 2.6.0 cu124 + asparagus).
+#
+# This is the shared base every per-task .sif extends. The build script:
+#   1. stages the asparagus source into the build context (so the %files path
+#      `asparagus /app/asparagus` resolves), plus model.ckpt,
+#   2. builds THIS def into fomo26_base.sif,
+#   3. generates a per-task .def (Bootstrap: localimage  From: fomo26_base.sif)
+#      that copies the task wrapper → /app/predict.py and predict_base.py +
+#      model.ckpt into /app, then builds the 6 task .sif (6 distinct predict.py).
+#
+# Build (x86_64 build host ONLY — arm64 builds FAIL):
+#   apptainer build --fakeroot --arch amd64 fomo26_base.sif Apptainer.def
+#
+# Version pins:
+#   torch 2.6.0 (cu124 from the base image), torchvision 0.21.0, lightning 2.4.0,
+#   monai 1.5.2, single numpy==2.2.5 (reconciles asparagus<2.0 vs preprocessing>=2.2.5).
+#
+# -----------------------------------------------------------------------------
+# REPRODUCIBILITY PIN. A reproducibility drill rebuilt from the previous floating
+# `pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime` tag and measured 7 drifted packages
+# vs the originally shipped images — including a pillow DOWNGRADE 12.2.0 -> 11.0.0.
+# Two independent sources of drift were fixed here:
+#
+#   1. BASE IMAGE — now pinned by digest instead of tag. The digest below is the
+#      amd64/linux manifest that tag resolved to (verified via the Docker Hub
+#      registry API; the image was created before the original build, so the tag had
+#      not moved and this is the base the originally shipped .sif used).
+#   2. PYTHON PACKAGES — every direct dep is now `==` at the version measured
+#      inside the shipped images, and the drifted TRANSITIVE deps are pinned
+#      explicitly. Floors (`>=`) let the resolver move.
+#
+#      TWO TIERS. The drill compared 60 packages and found 7 drifted; pinning those
+#      fixed all 7 (verified by a second drill). But the real base also runs
+#      `pip install /app/asparagus`, which widens the comparison to 76 packages and
+#      exposed a SECOND tier of 8 drifting from asparagus' own unpinned closure:
+#      annotated-types, anyio, click, hf-xet, huggingface-hub, sentry-sdk,
+#      typing-extensions, wandb. None are imported by predict.py (they are logging /
+#      hub / plumbing deps, inference-irrelevant — the numerics packages torch,
+#      torchvision, numpy, nibabel, monai, einops all matched), but they are pinned
+#      here anyway so a rebuild is reproducible rather than merely equivalent.
+#      They are installed BEFORE asparagus and all satisfy its floors, so its install
+#      leaves them alone.
+#
+# ⚠️ Pinning makes FUTURE builds deterministic. It does not retroactively make a
+# rebuild byte-identical to the shipped .sif — apptainer/squashfs output is not
+# bit-reproducible even from identical inputs. Verify a rebuild by package
+# manifest + behaviour, never by .sif hash.
+# =============================================================================
+
+%files
+    # build.sh copies $ASPARAGUS_DIR into the build context as ./asparagus first.
+    # Without this stage, the %post `pip install /app/asparagus` cannot find the source.
+    asparagus /app/asparagus
+
+%post
+    set -eux
+    apt-get update
+    apt-get install -y --no-install-recommends git wget curl libgl1 libglib2.0-0
+    rm -rf /var/lib/apt/lists/*
+
+    # Pinned runtime deps (torch 2.6.0 / cu124 already in the base image).
+    # Every version below is the one MEASURED inside the originally shipped images.
+    # Do not relax any `==` back to `>=`.
+    pip install --no-cache-dir \
+        torchvision==0.21.0 \
+        lightning==2.4.0 \
+        monai==1.5.2 \
+        nibabel==5.4.2 \
+        numpy==2.2.5 \
+        einops==0.8.2 \
+        hydra-core==1.3.3 \
+        omegaconf==2.3.1 \
+        gardening_tools==0.3.4 \
+        aiohappyeyeballs==2.6.2 \
+        aiohttp==3.14.1 \
+        imageio==2.37.3 \
+        pillow==12.2.0 \
+        yarl==1.24.2 \
+        annotated-types==0.7.0 \
+        anyio==4.14.0 \
+        click==8.4.1 \
+        hf-xet==1.5.1 \
+        huggingface-hub==1.19.0 \
+        sentry-sdk==2.62.0 \
+        typing-extensions==4.15.0 \
+        wandb==0.27.2
+
+    # Install the staged asparagus source (provides asparagus.modules.networks.resenc_unet).
+    pip install --no-cache-dir /app/asparagus
+
+    mkdir -p /input /output /app
+
+%environment
+    export PYTHONPATH="/app:$PYTHONPATH"
+    # asparagus entry points call load_dotenv + read these; predict.py does not train,
+    # but importing asparagus modules may touch paths.py — provide harmless defaults.
+    export ASPARAGUS_MODELS="/app/models"
+    export ASPARAGUS_DATA="/app/data"
+    export ASPARAGUS_CONFIGS="/app/asparagus/configs"
+
+%labels
+    Maintainer FariaTeam (Johns Hopkins University)
+    Challenge FOMO26 Methods Track
+    TorchVersion 2.6.0
+    CudaVersion 12.4
+    Architecture amd64
+
+%help
+    Shared base for the 7 FOMO26 task containers. Do not run this base directly;
+    build the per-task .sif via the build script on an x86_64 host (--arch amd64).

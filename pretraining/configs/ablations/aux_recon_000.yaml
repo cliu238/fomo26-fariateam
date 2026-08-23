@@ -1,0 +1,50 @@
+# @package _global_
+#
+# Auxiliary-reconstruction weight ablation: aux_recon_weight = 0.0.
+# Reconstruction OFF, strong augmentation ON, decoder frozen (it must be: an unfrozen decoder
+# with no gradient path breaks distributed training). This is the arm in which the projector
+# COLLAPSES early in training, which is why the shipped recipe carries a non-zero weight. With
+# weak augmentation instead, weight 0 is stable - the collapse is created by the augmentation.
+# CAVEAT - this arm is a TWO-variable change, not one. Setting the weight to 0 forces
+# freeze_decoder back to True (an unfrozen decoder with no gradient path breaks distributed
+# training), so it differs from the shipped recipe in both the weight AND the decoder freeze.
+# That coupling is unavoidable in this design; the collapse observed here should therefore be
+# attributed to the bundle, not to the weight alone. The other ablation files DO differ from
+# the shipped recipe in the weight alone.
+
+defaults:
+  - /default_pretrain
+  - /model/resenc_unet_b@model
+  - /hardware/1node8gpus@hardware
+  - _self_
+
+task: PT902_FOMO300K_HF
+root: lejepa
+stem: pretrain_aux_recon_000
+
+checkpoint_run_id:
+
+training:
+  batch_size: 4
+  accumulate_grad_batches: 8
+  max_samples: 6_000_000
+  mask_ratio: 0.0
+
+transforms:
+  masking: False
+
+model:
+  use_skip_connections: False
+
+lightning:
+  lightning_module: LeJEPASelfSupervisedModule
+  _lightning_module:
+    lamb: 0.05
+    proj_dim: 32
+    feature_dim: 320
+    num_views: 4
+    strong_augment: True
+    freeze_decoder: True
+    aux_recon_weight: 0.0
+  _trainer:
+    strategy: ddp_find_unused_parameters_true

@@ -1,0 +1,43 @@
+# @package _global_
+#
+# Auxiliary-reconstruction weight ablation: aux_recon_weight = 0.05.
+# Stable. See aux_recon_003.yaml - the collapse threshold lies in (0, 0.03].
+# Everything else is identical to lejepa_resenc_b_v3.yaml, so any difference downstream is
+# attributable to this weight alone.
+
+defaults:
+  - /default_pretrain
+  - /model/resenc_unet_b@model
+  - /hardware/1node8gpus@hardware
+  - _self_
+
+task: PT902_FOMO300K_HF
+root: lejepa
+stem: pretrain_aux_recon_005
+
+checkpoint_run_id:
+
+training:
+  batch_size: 4
+  accumulate_grad_batches: 8
+  max_samples: 6_000_000
+  mask_ratio: 0.0
+
+transforms:
+  masking: False
+
+model:
+  use_skip_connections: False
+
+lightning:
+  lightning_module: LeJEPASelfSupervisedModule
+  _lightning_module:
+    lamb: 0.05
+    proj_dim: 32
+    feature_dim: 320
+    num_views: 4
+    strong_augment: True
+    freeze_decoder: False
+    aux_recon_weight: 0.05
+  _trainer:
+    strategy: ddp_find_unused_parameters_true

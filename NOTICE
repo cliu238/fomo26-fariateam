@@ -1,0 +1,33 @@
+FOMO26 - FariaTeam Methods-track submission
+Copyright 2026 Chunyi Liu, Joshua Shun Liu, Andreia V. Faria
+Johns Hopkins University
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This work builds on, and is designed to be used with, the following:
+
+* asparagus - the pretraining/finetuning framework published by the FOMO26 challenge
+  organizers (https://github.com/Sllambias/asparagus), Apache License 2.0.
+  The code here is an overlay on that framework, not a fork of it: the modules in
+  pretraining/lejepa/ are added to it, and the backbone (resenc_unet_b) is used unmodified.
+
+* The LeJEPA objective, from R. Balestriero and Y. LeCun, "LeJEPA: Provable and scalable
+  self-supervised learning without the heuristics", arXiv:2511.08544.
+
+  Specifically: pretraining/lejepa/sigreg.py, which implements the SIGReg term, is written from
+  the equations in that paper and in T. W. Epps and L. B. Pulley, "A test for normality based on
+  the empirical characteristic function", Biometrika 70(3), 1983; it does not copy the reference
+  implementation released with the LeJEPA paper. The surrounding module
+  pretraining/lejepa/lejepa_module.py is our own code: it applies that objective to 3D brain MRI
+  as an overlay on asparagus, subclassing the framework's SelfSupervisedModule and following its
+  constructor and logging conventions.
+
+* The residual-encoder U-Net backbone from the nnU-Net line of work
+  (F. Isensee et al., Nature Methods 18:203-211, 2021; and "nnU-Net Revisited", MICCAI 2024),
+  as packaged by asparagus.
+
+* AMAES (A. Munk et al., MICCAI 2024 ADSMI workshop) - the challenge's masked-autoencoder
+  baseline recipe, which we trained as a comparison.
+
+Pretraining used FOMO300K and finetuning used the FOMO26 task datasets, both provided by the
+challenge organizers and subject to their own terms. No data is redistributed here.
