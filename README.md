@@ -1,22 +1,32 @@
-# FOMO26 — FariaTeam (Methods track)
+# FOMO26 — FariaTeam
 
-Code for our Methods-track submission to the **FOMO26 Foundation Model Challenge for Brain
-MRI** (MICCAI 2026): a brain-MRI foundation encoder pretrained on FOMO300K with a
-[LeJEPA](https://arxiv.org/abs/2511.08544) objective, adapted to the seven challenge tasks,
-and shipped as six inference containers.
+Code for our entries to the **FOMO26 Foundation Model Challenge for Brain MRI**
+(MICCAI 2026). This release covers our LeJEPA foundation encoder — pretrained on FOMO300K
+with a [LeJEPA](https://arxiv.org/abs/2511.08544) objective — together with the
+task-adaptation recipes and the six inference containers built on it for the seven challenge
+tasks. How this code maps onto our two final challenge entries is stated precisely below.
 
 Chunyi (Eric) Liu, Joshua Shun Liu, Andreia V. Faria — Johns Hopkins University.
 
-**About the numbers in this repository.** Test-set results are announced by the organizers on
-1 October 2026, so no test-set number appears anywhere here. Everything quoted is one of two
-things, and each is labelled at the place it is used:
+**About the numbers in this repository.** The organizers have published the final test
+results: https://fomo26.github.io/results/.
+
+Final standings (the organizers' weighted average of per-task ranks — the two segmentation
+tasks weighted 25% each, the other five tasks 10% each; lower is better):
+
+- Methods track: **3rd of 33 teams** (weighted average rank 9.275)
+- Open track: **2nd of 16 teams** (weighted average rank 5.45)
+
+We were the only team to place in the top 3 of both tracks.
+
+Every number quoted inside this repository predates that announcement and is one of two
+things, each labelled at the place it is used:
 
 - *hidden-validation* reads — scored by the organizers on held-out data during the validation
   stage, which they state does not determine the test-phase ranking;
 - *internal* reads — our own splits, cross-validation folds or ablations, often at small n.
 
-They are here as the evidence for engineering decisions, not as standings, and we make no
-comparison to other teams.
+They are here as the evidence for engineering decisions, not as standings.
 
 ## What is here
 
@@ -27,8 +37,24 @@ inference/     the six containers we submitted, including the inference-time geo
 tools/         scripts that produce the shipped non-network artifacts and a random-init control
 ```
 
-Our second, independently pretrained encoder (the Open-track entry, which adds a cross-modal
-content/style objective) is not in this release; it will be added separately.
+## How this code relates to our final entries
+
+We fielded two different foundation models, one per track. The track assignment changed late
+in the challenge, so it is worth stating precisely:
+
+- **Methods track:** our second, independently pretrained encoder, which adds a cross-modal
+  content/style objective and is pretrained on FOMO300K only. It was originally submitted on
+  the Open track; on 27 August 2026 the organizers reclassified it to the Methods track,
+  since the Open track is reserved for models whose pretraining goes beyond FOMO300K. Its
+  pretraining code is not in this release and will be added separately.
+- **Open track:** the LeJEPA encoder from this repository, continued for a short pretraining
+  tail (2,133 further steps) on roughly 13,300 brain-MRI scans from a private Johns Hopkins
+  cohort plus a replayed FOMO300K fraction. The private data was used for pretraining only;
+  none of it is redistributed or described here beyond this count.
+
+The task-adaptation recipes and inference wrappers in this repository were used for both
+final entries, with each task head refit per encoder; the containers described here are the
+six built from the LeJEPA encoder.
 
 Pretrained weights are not distributed here. The checkpoint is ~1.2 GB and derived from
 challenge-provided data; contact us if you need it.
