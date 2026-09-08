@@ -56,8 +56,13 @@ The task-adaptation recipes and inference wrappers in this repository were used 
 final entries, with each task head refit per encoder; the containers described here are the
 six built from the LeJEPA encoder.
 
-Pretrained weights are not distributed here. The checkpoint is ~1.2 GB and derived from
-challenge-provided data; contact us if you need it.
+Pretrained encoder weights for the models described here are published at
+https://huggingface.co/cliu56/fomo26-fariateam-encoders. They are encoder-only extracts and are
+released under CC BY-NC-SA 4.0 behind an access gate, which is a different licence from this
+repository's Apache-2.0 code: the weights are derived from FOMO300K, whose CC BY-NC-SA
+ShareAlike terms carry over to anything built on it, and whose constituent datasets carry Data
+Use Agreements that must travel with the weights. Accepting those terms on the model page is
+what the gate is for.
 
 ## The method
 

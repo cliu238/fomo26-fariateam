@@ -23,8 +23,10 @@ embeddings together; SIGReg pushes the *distribution* of projected embeddings to
 isotropic Gaussian, which is what stops the whole thing collapsing to a constant. There is no
 teacher network, no stop-gradient, no momentum encoder, no predictor and no masking — the
 views are symmetric by construction. On top of that, a small MSE reconstruction term through
-the U-Net decoder (weight 0.1) keeps the decoder trained, because the downstream segmentation
-tasks initialise their decoder from it.
+the U-Net decoder (weight 0.1) acts as a stability anchor: without a small reconstruction weight
+the projector collapses. It is not decoder initialisation for the downstream tasks — the
+segmentation finetune in this repository runs with `load_decoder: False` — and it is not a
+performance knob (larger weights are downstream worse).
 
 ## Install
 
@@ -93,7 +95,7 @@ plain settings the decoder must stay frozen.
 |---|---|---|---|
 | `strong_augment` | False | **True** | with weak augmentation the invariance term is already near zero at initialisation on 3D brain MRI — the views are too similar for the encoder to learn from |
 | `freeze_decoder` | True | **False** | see below |
-| `aux_recon_weight` | 0.0 | **0.1** | gives the decoder gradient, so downstream segmentation inherits a trained decoder instead of a random one |
+| `aux_recon_weight` | 0.0 | **0.1** | gives the decoder a gradient path, which is what keeps the projector from collapsing; it is not decoder initialisation for the downstream tasks |
 
 `freeze_decoder: False` and `aux_recon_weight > 0` must be set together. The LeJEPA terms use
 an encoder-only forward, so a trainable decoder with no gradient path makes distributed
