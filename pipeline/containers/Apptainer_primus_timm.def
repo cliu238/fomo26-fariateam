@@ -1,0 +1,204 @@
+Bootstrap: localimage
+From: {{BASE}}
+
+# =============================================================================
+# Apptainer_primus_timm.def — an earlier plan.
+#
+# A THIN OVERLAY whose ONLY job is to add two packages the primus (ViT) import
+# path needs and the shipped base does not have:
+#
+#       timm==1.0.14        safetensors==0.7.0
+#
+# WHY THIS IS A SEPARATE LAYER AND THE BASE IS NEVER REBUILT
+#   {{BASE}} is substituted by the build job. The default, and the only value
+#   any Phase-21 build should ever pass, is the digest-pinned shared base:
+#
+#     /scratch/<cluster-user>/cliu238/fomo26/geo_build/fomo26_base_pinned.sif
+#     sha256 6942dabf7854ce3ce5da0351b78b70410807c37132b0c74f91ed85fa9c010afa
+#     3529723904 bytes
+#
+#   The build job substitutes it with:
+#     sed "s|{{BASE}}|$BASE|" containers/Apptainer_primus_timm.def > ctx/overlay.def
+#   and asserts that sha256 against BASE_SHA first, exactly as
+#   cluster/slurm/build_t3_geo_cxxmodal.slurm:109-114 already does. An
+#   UNSUBSTITUTED placeholder is safe: apptainer cannot open a file literally
+#   named {{BASE}} and the build fails loudly rather than silently bootstrapping
+#   something else.
+#
+#   That base image is READ ONLY. Ten already-built artifacts assert its digest
+#   in their own provenance records — the six OPEN-track TEST containers uploaded
+#   2026-08-18 (TOTAL=1 queues, every attempt consumed and unrecoverable) plus
+#   task3_geo / task4_geo / task5_probe / task2_armB. Rebuilding the base would
+#   invalidate that provenance story for all ten. This file therefore extends it
+#   and never regenerates it.
+#
+# WHY timm IS REQUIRED — reproduced, not inferred
+#   containers/Apptainer.def:68-90 pins 22 packages and timm is not among them.
+#   Line 93's `pip install /app/asparagus` resolves only [project].dependencies;
+#   timm lives in [dependency-groups].dcai and [project.optional-dependencies].
+#   The failure it causes:
+#
+#     ModuleNotFoundError: No module named 'timm'
+#       File ".../asparagus/modules/networks/primus.py", line 6, in <module>
+#         from gardening_tools.modules.networks.components.eva import Eva
+#       File ".../gardening_tools/.../components/eva.py", line 4, in <module>
+#         from timm.layers import (...)
+#
+#   That import sits at primus.py line 6 — ABOVE primus.py's own try/except at
+#   lines 12-19 — so the friendly "install asparagus[extras]" message never
+#   prints and the failure is a bare ModuleNotFoundError at import time. Without
+#   this overlay it would surface only on the first `apptainer run` of an
+#   already-built, already-gated, already-validated image.
+#
+#   safetensors is timm 1.0.14's own Requires-Dist and is depended on by nothing
+#   in Apptainer.def's list. Of timm's other requirements (torch, torchvision,
+#   pyyaml, huggingface_hub) the base already has every one.
+#
+#   Both versions are the exact versions in the cluster venv that trained all
+#   six primus T3 heads (run_ids 575247/426763/668361 on stem 733044 and
+#   807571/844642/861403 on stem 715576). They are pins, not floors.
+#
+# NETWORK: NONE. THIS IS DELIBERATE.
+#   The install is `--no-index --no-deps` from wheels pre-staged into the build
+# context by an earlier plan, which fetches them from INSIDE this same
+#   base image so the interpreter/ABI tags match the target exactly. `--no-index`
+#   removes the entire "does a DSAI build node still reach the package index in
+# 2026-08" question (an internal record U4.2, cost-if-wrong "High if wrong and
+#   discovered late"). `--no-deps` is equally deliberate: every one of timm's
+#   other dependencies is already present at a pinned version, and letting the
+#   resolver look at them would both reach the network and risk moving a pin the
+#   shipped base asserts. This file contains no package-manager refresh, no
+#   registry URI and no remote fetch of any kind.
+#
+# PACKAGE LEGITIMACY — [ASSUMED] until an earlier plan clears it.
+# An internal record carries no "## Package Legitimacy Audit" table, so the
+#   fallback policy applies and BOTH packages are [ASSUMED]. A BLOCKING
+# human-verify checkpoint in an earlier plan confirms both on the public
+#   index before any wheel is downloaded. This file authors the recipe only: it
+#   downloads nothing and installs nothing until a build job runs it.
+#   Corroborating in-repo evidence (not a substitute for that checkpoint):
+#   `timm` is declared in asparagus/pyproject.toml [dependency-groups].dcai and
+#   [project.optional-dependencies].extras.
+#
+# BUILD (CLUSTER ONLY — Mac/arm64 builds FAIL per CLAUDE.md):
+#   apptainer build --fakeroot --arch amd64 fomo26_primus_timm.sif overlay.def
+#
+# NO %runscript HERE ON PURPOSE. This layer is not runnable as a submission.
+# The per-arm .def written by the build job bootstraps FROM the image this
+# produces and sets /app/predict.py plus its own %runscript.
+# =============================================================================
+
+%files
+    # An earlier plan leaves exactly two wheels in <build-context>/wheels/.
+    # The whole directory is staged (not two globbed filenames) because %files
+    # glob expansion is not guaranteed across apptainer versions; the post
+    # section below resolves the two wheels with `find` and REFUSES unless it
+    # matches exactly one of each.
+    #
+    # THE DESTINATION IS /opt AND MUST NOT BE MOVED BACK TO /tmp. MEASURED, NOT
+    # THEORISED. During `apptainer build` on this cluster, /tmp AND /var/tmp are
+    # bind-mounted over the build rootfs from the compute node's local NVMe
+    # (observed in /proc/self/mountinfo inside the post section:
+    #   259:4 /tmp /tmp ... - xfs /dev/nvme0n1p4
+    #   259:4 /var/tmp /var/tmp ... - xfs /dev/nvme0n1p4
+    # while /opt has no such line). Anything this section copies to /tmp or
+    # /var/tmp lands in the rootfs and is then SHADOWED by that bind mount, so
+    # the post section sees an empty directory even though apptainer logged
+    # "Copying wheels to /tmp/...". That is exactly how this file failed the
+    # first build that ever ran it: job 2068604 (cpu076, 2026-08-19T02:05Z)
+    # parsed fine, copied fine, and died at "FATAL: absent -- the files stage
+    # did not land", exit 70. A three-target diagnostic build on cpu060
+    # (job 2068615) settled it in one shot: /tmp ABSENT, /var/tmp ABSENT,
+    # /opt PRESENT with both wheels. The same diagnostic also proved a comment
+    # line inside this section is harmless -- apptainer skips it.
+    wheels /opt/p21_wheels
+
+%post
+    set -eux
+
+    # ---- resolve the two staged wheels, tolerating an extra nesting level ----
+    # `find` is used instead of a glob so a wheels/wheels/ layout is still found,
+    # and the count is asserted so an ambiguous context cannot install something
+    # unintended. Each candidate list is captured into a variable and then
+    # tested; nothing here depends on a pipeline's exit status.
+    if [ ! -d /opt/p21_wheels ]; then
+        echo "FATAL: /opt/p21_wheels is absent -- the files stage did not land." >&2
+        echo "       Stage <build-context>/wheels/ containing exactly the two pinned wheels." >&2
+        exit 70
+    fi
+    TIMM_WHL=$(find /opt/p21_wheels -type f -name 'timm-1.0.14-*.whl')
+    SAFE_WHL=$(find /opt/p21_wheels -type f -name 'safetensors-0.7.0-*.whl')
+    # Counted by word-splitting the captured output rather than with `find -printf`
+    # (a GNU extension) or a pipeline (whose exit status is the last command's).
+    # PEP 427 wheel filenames contain no spaces, so splitting is safe here.
+    N_TIMM=0
+    for w in $TIMM_WHL; do N_TIMM=$((N_TIMM + 1)); done
+    N_SAFE=0
+    for w in $SAFE_WHL; do N_SAFE=$((N_SAFE + 1)); done
+    echo "resolved timm wheel(s) [$N_TIMM]: $TIMM_WHL"
+    echo "resolved safetensors wheel(s) [$N_SAFE]: $SAFE_WHL"
+    if [ "$N_TIMM" != "1" ]; then
+        echo "FATAL: expected exactly ONE timm-1.0.14-*.whl in the build context, found $N_TIMM" >&2
+        find /opt/p21_wheels -type f >&2 || true
+        exit 71
+    fi
+    if [ "$N_SAFE" != "1" ]; then
+        echo "FATAL: expected exactly ONE safetensors-0.7.0-*.whl in the build context, found $N_SAFE" >&2
+        find /opt/p21_wheels -type f >&2 || true
+        exit 71
+    fi
+    sha256sum "$TIMM_WHL" "$SAFE_WHL"
+
+    # ---- OFFLINE install. No index, no dependency resolution, no network. ----
+    pip install --no-cache-dir --no-index --no-deps "$TIMM_WHL" "$SAFE_WHL"
+
+    rm -rf /opt/p21_wheels
+
+    # ---- VERIFICATION, inside the SAME build, exiting non-zero on failure ----
+    # A build that produces an image which cannot import the model class is worse
+    # than a build that fails: the import error would otherwise surface only on
+    # the first `apptainer run` of an already-gated, already-validated image.
+    # Under `set -eux` a non-zero python here aborts the build.
+    python -c "import timm, safetensors; assert timm.__version__ == '1.0.14', timm.__version__; assert safetensors.__version__ == '0.7.0', safetensors.__version__"
+    python -c "import asparagus.modules.networks.primus"
+    python -c "import asparagus.modules.networks.primus as p; assert hasattr(p, 'primus_m_clsreg'), sorted(n for n in dir(p) if 'primus' in n)"
+    python -c "import importlib.metadata as m; print('timm', m.version('timm')); print('safetensors', m.version('safetensors'))"
+    echo "OVERLAY OK: timm==1.0.14 + safetensors==0.7.0 installed offline; primus imports."
+
+%labels
+    Phase 21-03
+    Purpose timm-overlay-over-digest-pinned-base-for-the-primus-ViT-inference-path
+    BaseImage fomo26_base_pinned.sif
+    BaseSha256 6942dabf7854ce3ce5da0351b78b70410807c37132b0c74f91ed85fa9c010afa
+    TimmVersion 1.0.14
+    SafetensorsVersion 0.7.0
+    InstallMode offline-no-index-no-deps
+    Runnable no-this-layer-has-no-runscript
+    Architecture amd64
+
+%help
+    Phase 21 overlay layer. Adds timm==1.0.14 and safetensors==0.7.0 on top of
+    the digest-pinned FOMO26 base so that
+    `asparagus.modules.networks.primus` (primus_m_clsreg) can be imported.
+
+    This image is NOT a submission artifact and deliberately declares no
+    runscript section. Build the per-arm T3 primus container FROM it; that
+    per-arm .def supplies /app/predict.py, the three
+    /app/model_seed{0,1,2}.ckpt heads, and a runscript section of its own.
+
+    NOTE, AND THIS IS NOT COSMETIC. The word "runscript" is written WITHOUT its
+    leading percent sign everywhere in this %help text, and it must stay that
+    way. apptainer 1.4.4's definition parser treats ANY line matching
+    optional-whitespace-then-percent as a section header, so an indented prose
+    mention of that keyword at the START of a line is read as a section whose
+    name carries the trailing period, and the build dies with
+    "invalid section(s) specified:" before a single byte is copied. Measured,
+    not theorised: this file's original %help text wrapped exactly that way and
+    killed the first build that ever ran it (job 2068601 on cpu076,
+    2026-08-19T01:55Z, exit 97), and a six-variant bisect on cpu060 isolated
+    that one line as the sole cause. cluster/slurm/build_t3_vit.slurm now
+    refuses any definition file carrying an indented percent line, and
+    parse-probes every definition against an absent bootstrap source before
+    building it, so the defect cannot recur silently.
+
+    The base at {{BASE}} is READ ONLY and is never rebuilt by this file.

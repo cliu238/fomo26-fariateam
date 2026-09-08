@@ -1,0 +1,19 @@
+verdict:
+  primary: {transform: "centred", dtype: "bf16", label: "WIN"}
+  cells:
+    - {transform: "centred", dtype: "bf16", label: "WIN", mean_dF1: 0.276686, mean_dAUROC: 0.081227, all_seeds_positive: true, tier: "primary"}
+    - {transform: "centred", dtype: "fp32", label: "WIN", mean_dF1: 0.314648, mean_dAUROC: 0.084293, all_seeds_positive: true, tier: "secondary"}
+    - {transform: "centred_std", dtype: "bf16", label: "WIN", mean_dF1: 0.291167, mean_dAUROC: 0.098773, all_seeds_positive: true, tier: "secondary"}
+    - {transform: "centred_std", dtype: "fp32", label: "WIN", mean_dF1: 0.325396, mean_dAUROC: 0.101107, all_seeds_positive: true, tier: "secondary"}
+    - {transform: "whiten_shrunk", dtype: "bf16", label: "WIN", mean_dF1: 0.232621, mean_dAUROC: 0.036760, all_seeds_positive: true, tier: "secondary"}
+    - {transform: "whiten_shrunk", dtype: "fp32", label: "WIN", mean_dF1: 0.288363, mean_dAUROC: 0.039387, all_seeds_positive: true, tier: "secondary"}
+  bf16_defect: false
+  bf16_cost_fraction: 0.042088
+  bf16_perdim_ratio_not_a_criterion: 0.026418
+  raw_operating_point:
+    - {dtype: "bf16", macro_f1: 0.379817, ovr_auroc: 0.756613, n_classes_predicted: 3}
+    - {dtype: "fp32", macro_f1: 0.341315, ovr_auroc: 0.752827, n_classes_predicted: 3}
+  brackets_t6_operating_point: false
+  brackets_definition: "true iff T6's hidden point (macro-F1 0.358 / OvR AUROC 0.627) lies inside the range spanned by the raw arm's per-seed values pooled over both dtypes, on BOTH metrics"
+  prereg_void: false
+  source_sha256: "fcee5e08f1e3d332c20e523ebfbeb14418278a257f8134d61c94c38ccba7f344"
